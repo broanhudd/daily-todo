@@ -160,6 +160,11 @@ body.open .sheet{transform:none;visibility:visible;transition:transform .25s eas
 .pk{width:40px;height:44px;flex:none;display:grid;place-items:center;color:var(--mute);border-radius:10px}
 .pk[hidden]{display:none}
 .pk[aria-expanded=true]{color:var(--ink)}
+.money{display:flex;align-items:center;gap:6px;max-width:200px;border:1px solid var(--rule);border-radius:12px;padding:0 14px;background:var(--bg);font-size:17px}
+.money:focus-within{border-color:var(--ink)}
+.money input{flex:1;width:100%;border:0;background:none;font:inherit;font-size:17px;color:var(--ink);height:46px;outline:none;font-variant-numeric:tabular-nums}
+.err{margin:6px 0 0;font-size:13px;color:#b3261e}
+.err[hidden]{display:none}
 .pickrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .pickrow[hidden]{display:none}
 .pickrow .chip{min-height:38px;font-size:14px}
@@ -221,6 +226,11 @@ body.open .sheet{transform:none;visibility:visible;transition:transform .25s eas
     <div class="lbl">Subtasks</div>
     <ul id="esubs"></ul>
     <form class="add" id="esadd" autocomplete="off"><label class="vh" for="esnew">New subtask</label><input id="esnew" maxlength="200" placeholder="Add a subtask" enterkeyhint="done"><button class="go" aria-label="Add subtask"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="url(#holoC)" stroke-width="2"/></svg></button></form>
+    <div class="lbl"><label for="enote">Notes</label></div>
+    <textarea id="enote" rows="3" maxlength="5000" placeholder="Anything worth remembering"></textarea>
+    <div class="lbl"><label for="espent">Spent</label></div>
+    <div class="money"><span aria-hidden="true">$</span><input id="espent" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+    <p class="err" id="espenterr" hidden>Enter an amount like 24.50</p>
     <div id="ewhen">
       <div class="lbl">When</div>
       <div class="chips" id="wchips">
@@ -310,7 +320,7 @@ function norm(x){
   const o={v:1,samples:!!x.samples,tasks:[],routines:[],cats:Array.isArray(x.cats)?x.cats.filter(c=>c&&c.id&&typeof c.name==='string'&&c.name.trim()).map(c=>({id:String(c.id),name:c.name})):[]};
   for(const t of Array.isArray(x.tasks)?x.tasks:[]){
     if(!t||!t.id||typeof t.text!=='string')continue;
-    const n={id:String(t.id),text:t.text,c:DATE.test(t.c)?t.c:today,due:DATE.test(t.due)?t.due:today,done:DATE.test(t.done)?t.done:null,star:!!t.star,prog:!!t.prog,cat:typeof t.cat==='string'?t.cat:null,subs:Array.isArray(t.subs)?t.subs.filter(x=>x&&typeof x.text==='string'&&x.text.trim()).map(x=>({id:String(x.id||uid()),text:x.text,done:!!x.done})):[]};
+    const n={id:String(t.id),text:t.text,c:DATE.test(t.c)?t.c:today,due:DATE.test(t.due)?t.due:today,done:DATE.test(t.done)?t.done:null,star:!!t.star,prog:!!t.prog,note:typeof t.note==='string'?t.note.slice(0,5000):'',spent:typeof t.spent==='number'&&isFinite(t.spent)&&t.spent>=0?Math.round(t.spent*100)/100:null,cat:typeof t.cat==='string'?t.cat:null,subs:Array.isArray(t.subs)?t.subs.filter(x=>x&&typeof x.text==='string'&&x.text.trim()).map(x=>({id:String(x.id||uid()),text:x.text,done:!!x.done})):[]};
     if(t.ex)n.ex=1;o.tasks.push(n);
   }
   for(const r of Array.isArray(x.routines)?x.routines:[]){
@@ -356,9 +366,12 @@ function daysLabel(days){
   return ORDER.filter(n=>days.includes(n)).map(n=>WD[n].slice(0,3)).join(', ');
 }
 
+const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
 function trow(t,checked,meta,late,showSubs){
   const subs=t.subs||[],sd=subs.filter(x=>x.done).length;
   if(subs.length)meta=(meta?meta+' · ':'')+sd+'/'+subs.length+' subtasks';
+  const extra=[];if(t.spent!=null)extra.push(money(t.spent));if(t.note)extra.push('Note');
+  if(extra.length)meta=(meta?meta+' · ':'')+extra.join(' · ');
   const list=showSubs&&!checked&&subs.length;
   return '<li class="row'+(checked?' done':'')+(list?' hs':'')+'" data-id="'+esc(t.id)+'">'+
     '<button class="chk" data-act="tog" aria-label="'+(checked?'Mark not done: ':'Mark done: ')+esc(t.text)+'"><i>'+IC.chk+'</i></button>'+
@@ -531,6 +544,7 @@ function renderPick(){
 function openTask(id){
   const t=findT(id);if(!t)return;curId=id;
   draft=(t.subs||[]).map(x=>({...x}));renderDraft();$('#esnew').value='';
+  $('#enote').value=t.note||'';$('#espent').value=t.spent!=null?t.spent.toFixed(2):'';$('#espenterr').hidden=true;
   $('#et').value=t.text;$('#edate').value=t.due;$('#ewhen').hidden=!!t.done;draftCat=t.cat||null;renderCatChips();$('#ecnew').value='';
   $('#estar').setAttribute('aria-pressed',String(t.star));$('#eprog').setAttribute('aria-pressed',String(!!t.prog));$('#eprog').hidden=!!t.done;syncWhen();showSheet('pt');
 }
@@ -599,6 +613,7 @@ $('#clist').addEventListener('click',e=>{
 });
 $('#wchips').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(b){$('#edate').value=addD(today,+b.dataset.w);syncWhen()}});
 $('#edate').addEventListener('input',syncWhen);
+$('#espent').addEventListener('input',()=>{$('#espenterr').hidden=true});
 $('#esubs').addEventListener('input',e=>{const li=e.target.closest('li[data-i]');if(li&&draft[+li.dataset.i])draft[+li.dataset.i].text=e.target.value});
 $('#esubs').addEventListener('click',e=>{const b=e.target.closest('[data-sdel]');if(b){draft.splice(+b.dataset.sdel,1);renderDraft()}});
 $('#esadd').addEventListener('submit',e=>{e.preventDefault();const v=$('#esnew').value.trim();if(!v)return;draft.push({id:uid(),text:v,done:false});$('#esnew').value='';renderDraft();$('#esnew').focus()});
@@ -607,6 +622,10 @@ $('#eprog').addEventListener('click',()=>{const b=$('#eprog');b.setAttribute('ar
 $('#et').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#esave').click()}});
 $('#esave').addEventListener('click',()=>{
   const t=curId&&findT(curId);if(!t){closeSheet();return}
+  const sv=$('#espent').value.replace(/[$,\s]/g,'');
+  if(sv!==''&&!(/^\d+(\.\d{0,2})?$|^\.\d{1,2}$/.test(sv))){$('#espenterr').hidden=false;$('#espent').focus();return}
+  t.spent=sv===''?null:Math.round(parseFloat(sv)*100)/100;
+  t.note=$('#enote').value.trim();
   const v=$('#et').value.trim();if(v)t.text=v;
   const d=$('#edate').value;if(!t.done&&DATE.test(d))t.due=d;
   t.star=$('#estar').getAttribute('aria-pressed')==='true';t.prog=$('#eprog').getAttribute('aria-pressed')==='true';
