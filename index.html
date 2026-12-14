@@ -301,8 +301,10 @@ let today=ds(new Date()),view=today,S=null,doneOpen=true,curId=null,lastFocus=nu
 let ref=null,firstSeen=false,dirty=false,writing=false,queued=false,saveT=0,lt=0,tries=0,undoFn=null,toastT=0;
 try{doneOpen=localStorage.getItem(PK)!=='closed'}catch(e){}
 
+// Brooke's categories, added once to a new list; she can rename or delete them under Categories
+const START_CATS=['Health/Beauty','Shop','Jobs','Apartment','Finances','Educate','Social'];
 function samples(){
-  return {v:1,samples:false,tasks:[],routines:[],cats:[]};
+  return norm({});
 }
 function norm(x){
   const o={v:1,samples:!!x.samples,tasks:[],routines:[],cats:Array.isArray(x.cats)?x.cats.filter(c=>c&&c.id&&typeof c.name==='string'&&c.name.trim()).map(c=>({id:String(c.id),name:c.name})):[]};
@@ -318,6 +320,8 @@ function norm(x){
     const n={id:String(r.id),text:r.text,days,c:DATE.test(r.c)?r.c:today,log:Array.isArray(r.log)?r.log.filter(d=>DATE.test(d)):[]};
     if(r.ex)n.ex=1;o.routines.push(n);
   }
+  if(!x.seeded&&!o.cats.length)o.cats=START_CATS.map(n=>({id:uid(),name:n}));
+  o.seeded=true;
   return o;
 }
 function loadLocal(){try{const j=localStorage.getItem(LK);const o=j?JSON.parse(j):null;return o&&Array.isArray(o.tasks)?norm(o):null}catch(e){return null}}
