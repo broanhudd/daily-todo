@@ -166,6 +166,20 @@ body.open .sheet{transform:none;visibility:visible;transition:transform .25s eas
 .money input::placeholder{color:var(--mute)}
 .err{margin:6px 0 0;font-size:13px;color:#b3261e}
 .err[hidden]{display:none}
+.auth{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:max(48px,env(safe-area-inset-top)) 20px 32px}
+.auth[hidden]{display:none}
+.authc{width:100%;max-width:380px;display:flex;flex-direction:column;gap:4px}
+.authc h2{font-size:28px;font-weight:500;line-height:1.1;margin:18px 0 6px}
+.authc .sub{margin:0 0 10px}
+.logo.big{width:56px;height:56px;border-radius:14px}
+.fl{font-size:13px;color:var(--mute);margin-top:10px}
+.authc input{height:48px;border:1px solid var(--rule);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);outline:none}
+.authc input:focus{border-color:var(--ink)}
+.primary.wide{width:100%;margin-top:16px}
+.primary:disabled{opacity:.5}
+.authc .lnk{align-self:center;min-height:44px}
+.authc .lnk.quiet{color:var(--mute);text-decoration:none}
+.err.ok{color:var(--ink)}
 .pickrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .pickrow[hidden]{display:none}
 .pickrow .chip{min-height:38px;font-size:14px}
@@ -215,7 +229,7 @@ body.open .sheet{transform:none;visibility:visible;transition:transform .25s eas
   <div class="pickrow" id="pickrow" role="group" aria-label="Categories" hidden></div>
   <div id="note"></div>
   <div id="list" aria-live="polite"><p class="empty">Loading your list…</p></div>
-  <footer class="foot"><span id="sync">Starting up…</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="pill" id="openR">Edit routines</button></span></footer>
+  <footer class="foot"><span id="sync">Starting up…</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="pill" id="acct" hidden>Sign in</button><button class="pill" id="openR">Edit routines</button></span></footer>
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -270,6 +284,22 @@ body.open .sheet{transform:none;visibility:visible;transition:transform .25s eas
     <div class="sacts"><span class="sp"></span><button type="button" class="primary" id="rdone">Done</button></div>
   </div>
 </div>
+<div class="auth" id="auth" hidden role="dialog" aria-modal="true" aria-labelledby="authT">
+  <form class="authc" id="authf">
+    <svg class="logo big" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#141418"/><path d="M16.3 33 L27.2 43.8 L48.3 21.4" fill="none" stroke="url(#holoC)" stroke-width="4.6" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>
+    <h2 id="authT">Create your account</h2>
+    <p class="sub">Use the same email and password on your phone and your computer, and they'll share one list.</p>
+    <label class="fl" for="aem">Email</label>
+    <input id="aem" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false">
+    <label class="fl" for="apw">Password</label>
+    <input id="apw" name="password" type="password" autocomplete="new-password">
+    <p class="err" id="aerr" hidden></p>
+    <button class="primary wide" id="ago" type="submit">Create account</button>
+    <button type="button" class="lnk" id="aswap">Have an account? Sign in</button>
+    <button type="button" class="lnk" id="aforgot" hidden>Forgot password?</button>
+    <button type="button" class="lnk quiet" id="askip">Not now</button>
+  </form>
+</div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button type="button" id="tundo">Undo</button></div>
 
 <script>
@@ -306,7 +336,7 @@ const IC={
   },
   trash:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
-const APP_V='20261215120018';
+const APP_V='20261215152806';
 const LK='dailytodo.v1',PK='dailytodo.fold';
 let today=ds(new Date()),view=today,S=null,doneOpen=true,curId=null,lastFocus=null;
 let ref=null,firstSeen=false,dirty=false,writing=false,queued=false,saveT=0,lt=0,tries=0,undoFn=null,toastT=0;
@@ -498,14 +528,20 @@ function onSnap(snap){
   if(snap.metadata.hasPendingWrites||writing)return;
   if(snap.exists){
     const data=snap.data();
-    if(!dirty&&data&&Array.isArray(data.tasks)){S=norm(JSON.parse(JSON.stringify(data)));saveLocal();render()}
-    else if(!S){S=samples();render()}
+    if(data&&Array.isArray(data.tasks)){
+      const R=norm(JSON.parse(JSON.stringify(data))),mk='dt.merged.'+(curUser?curUser.uid:'');
+      let did=false;try{did=localStorage.getItem(mk)==='1'}catch(e){}
+      if(!did){try{localStorage.setItem(mk,'1')}catch(e){}
+        const m=S?mergeLocal(R,S):null;
+        if(m){S=m;saveLocal();render();dirty=true;firstSeen=true;if(def)clearTimeout(lt);flush();return}}
+      if(!dirty){S=R;saveLocal();render()}
+    }else if(!S){S=samples();render()}
     if(!firstSeen){firstSeen=true;if(dirty)flush()}
     if(def){clearTimeout(lt);setSync('Synced across your devices')}
   }else if(def){
     clearTimeout(lt);
     if(!S){S=samples();render()}
-    if(!firstSeen){firstSeen=true;if(dirty||!S.samples){dirty=true;flush()}}
+    if(!firstSeen){firstSeen=true;try{localStorage.setItem('dt.merged.'+(curUser?curUser.uid:''),'1')}catch(e){}if(dirty||!S.samples){dirty=true;flush()}}
     setSync('Synced across your devices');
   }
 }
@@ -676,20 +712,67 @@ function tick(){const t=ds(new Date());if(t!==today){const was=view===today;toda
 setInterval(tick,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 
-S=loadLocal();
+S=loadLocal()||samples();
 render();
-const CL=window.claude;
-if(!CL||typeof CL.use!=='function'){fallback('Saved on this device')}
-else{
-  lt=setTimeout(()=>{if(!S){S=samples();render()}if(!firstSeen)setSync('Can’t reach sync yet. Changes are kept on this device.')},10000);
-  Promise.all([CL.use('db'),CL.use('user')]).then(async([d,u])=>{
-    const id=u?await u.id():null;
-    if(!d||!id){fallback('Saved on this device');return}
-    ref=d.doc('data/users/'+id+'/todo');
-    setSync('Syncing…');
-    ref.onSnapshot(onSnap,()=>fallback('Couldn’t sync just now. Changes are kept on this device.'));
-  }).catch(()=>fallback('Saved on this device'));
+setSync('Saved on this device');
+
+// sign-in and sync through Firebase (the module at the end of the page sets window.DTFB)
+let curUser=null,unsub=null,skipped=false,authMode='up';
+function showAuth(on){$('#auth').hidden=!on;if(on)$('#aerr').hidden=true}
+function setMode(m){
+  authMode=m;const up=m==='up';
+  $('#authT').textContent=up?'Create your account':'Sign in to sync';
+  $('#ago').textContent=up?'Create account':'Sign in';
+  $('#aswap').textContent=up?'Have an account? Sign in':'New here? Create an account';
+  $('#apw').setAttribute('autocomplete',up?'new-password':'current-password');
+  $('#aforgot').hidden=up;$('#aerr').hidden=true;
 }
+try{if(localStorage.getItem('dt.acct'))setMode('in')}catch(e){}
+const AERR={'auth/invalid-credential':'That email and password don\u2019t match.','auth/wrong-password':'That email and password don\u2019t match.','auth/user-not-found':'There\u2019s no account with that email yet. Create one instead.','auth/email-already-in-use':'There\u2019s already an account with that email. Sign in instead.','auth/weak-password':'Use at least 6 characters for the password.','auth/missing-password':'Enter a password.','auth/invalid-email':'That email address doesn\u2019t look right.','auth/too-many-requests':'Too many tries. Wait a few minutes and try again.','auth/network-request-failed':'No connection. Check your internet and try again.'};
+function amsg(t,ok){const m=$('#aerr');m.textContent=t;m.classList.toggle('ok',!!ok);m.hidden=false}
+function aerr(e){amsg(AERR[e&&e.code]||'Something went wrong. Try again.')}
+// one-time merge on each device, so tasks typed before syncing aren't lost
+function mergeLocal(R,L){
+  const out=JSON.parse(JSON.stringify(R));let changed=false;
+  const byName=new Map(out.cats.map(c=>[c.name.trim().toLowerCase(),c.id])),catMap={};
+  for(const c of L.cats){const k=c.name.trim().toLowerCase();if(byName.has(k))catMap[c.id]=byName.get(k);else{out.cats.push({...c});byName.set(k,c.id);catMap[c.id]=c.id;changed=true}}
+  const tids=new Set(out.tasks.map(t=>t.id));
+  for(const t of L.tasks)if(!tids.has(t.id)){const n=JSON.parse(JSON.stringify(t));if(n.cat)n.cat=catMap[n.cat]||null;out.tasks.push(n);changed=true}
+  const rids=new Set(out.routines.map(r=>r.id)),rn=new Set(out.routines.map(r=>r.text.trim().toLowerCase()));
+  for(const r of L.routines)if(!rids.has(r.id)&&!rn.has(r.text.trim().toLowerCase())){out.routines.push(JSON.parse(JSON.stringify(r)));changed=true}
+  return changed?out:null;
+}
+function startSync(){
+  const F=window.DTFB;if(!F)return;
+  F.onAuth(u=>{
+    if(unsub){unsub();unsub=null}
+    ref=null;firstSeen=false;clearTimeout(lt);curUser=u||null;
+    const ab=$('#acct');ab.hidden=false;ab.textContent=u?'Sign out':'Sign in';
+    if(!u){setSync('Not signed in \u00b7 saved on this device');if(!skipped)showAuth(true);return}
+    try{localStorage.setItem('dt.acct','1')}catch(e){}
+    showAuth(false);setSync('Syncing\u2026');
+    ref=F.ref(u.uid);
+    lt=setTimeout(()=>{if(!firstSeen)setSync('Can\u2019t reach sync yet. Changes are kept on this device.')},10000);
+    unsub=ref.onSnapshot(onSnap,e=>fallback(e&&e.code==='permission-denied'?'Sync is locked until the database rules are added.':'Couldn\u2019t sync just now. Changes are kept on this device.'));
+  });
+}
+if(window.DTFB)startSync();else window.addEventListener('dtfb-ready',startSync,{once:true});
+setTimeout(()=>{if(!window.DTFB)setSync('Offline \u00b7 saved on this device')},8000);
+$('#authf').addEventListener('submit',e=>{
+  e.preventDefault();const F=window.DTFB;if(!F){aerr({code:'auth/network-request-failed'});return}
+  const em=$('#aem').value.trim(),pw=$('#apw').value;
+  if(!em||!pw){amsg('Enter your email and a password.');return}
+  $('#ago').disabled=true;
+  (authMode==='up'?F.signUp(em,pw):F.signIn(em,pw)).then(()=>{$('#apw').value=''}).catch(aerr).finally(()=>{$('#ago').disabled=false});
+});
+$('#aswap').addEventListener('click',()=>setMode(authMode==='up'?'in':'up'));
+$('#aforgot').addEventListener('click',()=>{
+  const F=window.DTFB,em=$('#aem').value.trim();
+  if(!em){amsg('Type your email above first, then tap Forgot password.');return}
+  if(F)F.reset(em).then(()=>amsg('Check your email for a link to reset your password.',true)).catch(aerr);
+});
+$('#askip').addEventListener('click',()=>{skipped=true;showAuth(false)});
+$('#acct').addEventListener('click',()=>{const F=window.DTFB;if(curUser){if(F)F.signOut()}else{skipped=false;showAuth(true)}});
 
 // updates: GitHub Pages lets the phone keep an old copy for a while, so check for a newer version on open
 function checkUpdate(){
@@ -705,6 +788,34 @@ checkUpdate();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
 
 }
+</script>
+<script type="module">
+// Firebase: sign-in and the synced copy of the list. These values identify the project; they aren't secret.
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {getFirestore,doc,setDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+const app=initializeApp({
+  apiKey:"AIzaSyA4egQCwQ3urmLvgFd1omtPy2XJMmSHRao",
+  authDomain:"daily-todo-455b2.firebaseapp.com",
+  projectId:"daily-todo-455b2",
+  storageBucket:"daily-todo-455b2.firebasestorage.app",
+  messagingSenderId:"1012327561738",
+  appId:"1:1012327561738:web:14b5dca7a824c9ca0f7df3"
+});
+const auth=getAuth(app),db=getFirestore(app);
+window.DTFB={
+  onAuth:cb=>onAuthStateChanged(auth,cb),
+  signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),
+  signUp:(e,p)=>createUserWithEmailAndPassword(auth,e,p),
+  reset:e=>sendPasswordResetEmail(auth,e),
+  signOut:()=>signOut(auth),
+  // one document per person: users/<their id>, readable and writable only by them (see firestore.rules)
+  ref:uid=>{const d=doc(db,'users',uid);return{
+    set:data=>setDoc(d,data),
+    onSnapshot:(next,err)=>onSnapshot(d,{includeMetadataChanges:true},x=>next({exists:x.exists(),data:()=>x.data(),metadata:{fromCache:x.metadata.fromCache,hasPendingWrites:x.metadata.hasPendingWrites}}),err)
+  }}
+};
+window.dispatchEvent(new Event('dtfb-ready'));
 </script>
 </body>
 </html>
