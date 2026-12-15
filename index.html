@@ -306,7 +306,7 @@ const IC={
   },
   trash:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
-const APP_V='20261214174249';
+const APP_V='20261215120018';
 const LK='dailytodo.v1',PK='dailytodo.fold';
 let today=ds(new Date()),view=today,S=null,doneOpen=true,curId=null,lastFocus=null;
 let ref=null,firstSeen=false,dirty=false,writing=false,queued=false,saveT=0,lt=0,tries=0,undoFn=null,toastT=0;
@@ -402,10 +402,13 @@ function routSec(rts,can){
 }
 function inProg(t){return !t.done&&(t.prog||(t.subs||[]).some(x=>x.done))}
 function catName(t){const c=t.cat&&S.cats.find(x=>x.id===t.cat);return c?c.name:''}
-function groupRows(open,carry){
+function groupRows(all,carry){
   const row=t=>{const c=carry?carried(t):['',false];return trow(t,false,c[0],c[1],true)};
   const known=new Set(S.cats.map(c=>c.id));
-  let h=open.filter(t=>!t.cat||!known.has(t.cat)).map(row).join('');
+  // top-priority tasks sit above everything, whatever their category, with the category named under them
+  const pri=all.filter(t=>t.star),open=all.filter(t=>!t.star);
+  let h=pri.map(t=>{const c=carry?carried(t):['',false];return trow(t,false,[catName(t),c[0]].filter(Boolean).join(' · '),c[1],true)}).join('');
+  h+=open.filter(t=>!t.cat||!known.has(t.cat)).map(row).join('');
   for(const c of S.cats){
     const ts=open.filter(t=>t.cat===c.id);if(!ts.length)continue;
     h+='<li class="cath" data-cat="'+esc(c.id)+'"><span class="cn">'+esc(c.name)+'<span>'+ts.length+'</span></span><button class="cadd" data-act="cadd" aria-label="Add a task to '+esc(c.name)+'">'+IC.plus+'</button></li>'+ts.map(row).join('');
